@@ -186,6 +186,7 @@ export default function PosPage() {
   const categoryScrollRef = useRef<HTMLDivElement>(null);
   const barcodeBufferRef = useRef<string>("");
   const lastKeyTimeRef = useRef<number>(0);
+  const hasLoadedPosRef = useRef(false);
 
   // Smooth Horizontal Category Slider Scroll
   const scrollCategories = (direction: "left" | "right") => {
@@ -223,7 +224,7 @@ export default function PosPage() {
   // 1. Initial Data Fetching
   const loadData = useCallback(async () => {
     try {
-      setLoadingProducts(true);
+      if (!hasLoadedPosRef.current) setLoadingProducts(true);
       const [prodRes, catRes, brandRes, unitRes, custRes] = await Promise.all([
         fetch("/api/products"),
         fetch("/api/categories"),
@@ -254,6 +255,7 @@ export default function PosPage() {
     } catch (err) {
       console.error("Failed to load POS data:", err);
     } finally {
+      hasLoadedPosRef.current = true;
       setLoadingProducts(false);
     }
   }, [selectedCustomer, setCustomer]);
@@ -679,7 +681,7 @@ export default function PosPage() {
     dueAmount <= 0 ? "PAID" : paidAmount > 0 ? "PARTIAL PAID" : "DUE";
 
   return (
-    <div className="fixed inset-0 h-screen w-full max-h-screen max-w-full overflow-hidden flex flex-col bg-slate-100 dark:bg-[#0b0f19] text-slate-800 dark:text-slate-100 select-none">
+    <div className="fixed inset-0 h-[100dvh] max-h-[100dvh] w-full max-w-full overflow-hidden flex flex-col bg-slate-100 dark:bg-[#0b0f19] text-slate-800 dark:text-slate-100 select-none">
       {loadingProducts ? (
         <PosPageSkeleton />
       ) : (
@@ -1079,7 +1081,7 @@ export default function PosPage() {
         {/* RIGHT COLUMN: CUSTOMER, CART TABLE & CHECKOUT BAR         */}
         {/* ======================================================== */}
         <section
-          className={`w-full lg:w-[650px] xl:w-[730px] 2xl:w-[780px] shrink-0 min-h-0 min-w-0 flex flex-col overflow-hidden bg-white dark:bg-[#0f172a] rounded-2xl border-[1.5px] border-[#cbd5e1] dark:border-[#334155] shadow-sm ${
+          className={`w-full lg:w-[650px] xl:w-[730px] 2xl:w-[780px] shrink-0 min-h-0 min-w-0 flex flex-col overflow-y-auto lg:overflow-hidden bg-white dark:bg-[#0f172a] rounded-2xl border-[1.5px] border-[#cbd5e1] dark:border-[#334155] shadow-sm ${
             mobileTab === "catalog" ? "hidden lg:flex" : "flex"
           }`}
         >
@@ -1225,7 +1227,7 @@ export default function PosPage() {
           </div>
 
           {/* 2. CART ITEMS TABLE (Scrollable independently with sticky header) */}
-          <div className="flex-1 min-h-0 overflow-y-auto">
+          <div className="flex-1 min-h-[120px] lg:min-h-0 overflow-y-auto">
             {cart.length === 0 ? (
               <div className="h-full flex flex-col items-center justify-center text-slate-400 p-6">
                 <ShoppingBag className="w-10 h-10 stroke-[1.5] mb-2 opacity-30 text-rose-500" />
@@ -1841,17 +1843,17 @@ export default function PosPage() {
       </div>
 
       {/* MOBILE / TABLET FLOATING DOCK (Shown on screens < 1024px) */}
-      <div className="lg:hidden p-2 bg-slate-900/95 text-white backdrop-blur-md border-t border-slate-800 flex items-center justify-between z-30 shrink-0">
-        <div className="flex items-center gap-3">
-          <div className="relative">
+      <div className="lg:hidden w-full px-3 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] bg-slate-900/95 text-white backdrop-blur-md border-t border-slate-800 flex items-center justify-between gap-2 z-30 shrink-0">
+        <div className="flex items-center gap-3 min-w-0">
+          <div className="relative shrink-0">
             <ShoppingBag className="w-5 h-5 text-rose-400" />
             <span className="absolute -top-2 -right-2 w-4 h-4 rounded-full bg-rose-600 text-white text-[10px] font-bold flex items-center justify-center">
               {cart.length}
             </span>
           </div>
-          <div>
-            <div className="text-[10px] text-slate-400">Total Payable</div>
-            <div className="text-xs font-black text-rose-400">
+          <div className="min-w-0">
+            <div className="text-[10px] text-slate-400 leading-tight">Total Payable</div>
+            <div className="text-xs font-black text-rose-400 truncate">
               {formatBdCurrency(grandTotal)}
             </div>
           </div>
@@ -1860,7 +1862,7 @@ export default function PosPage() {
         <button
           type="button"
           onClick={() => setMobileTab(mobileTab === "catalog" ? "cart" : "catalog")}
-          className="h-[36px] px-4 rounded-xl bg-gradient-to-r from-[#991b1b] to-[#dc2626] hover:from-[#7f1d1d] hover:to-[#b91c1c] text-white text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer shadow-xs"
+          className="h-[36px] px-3.5 sm:px-4 rounded-xl bg-gradient-to-r from-[#991b1b] to-[#dc2626] hover:from-[#7f1d1d] hover:to-[#b91c1c] text-white text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer shadow-xs shrink-0 whitespace-nowrap"
         >
           <span>{mobileTab === "catalog" ? "View Cart / Checkout" : "Back to Catalog"}</span>
         </button>
@@ -1881,6 +1883,7 @@ export default function PosPage() {
         <ChallanModal
           orderId={challanOrderId}
           isOpen={!!challanOrderId}
+          skipConfirmation={true}
           onClose={() => setChallanOrderId(null)}
           onChallanGenerated={() => {
             loadData();

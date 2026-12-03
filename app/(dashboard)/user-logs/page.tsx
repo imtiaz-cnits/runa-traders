@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { useRouter } from "next/navigation";
 import {
   History,
@@ -97,9 +97,13 @@ export default function UserLogsPage() {
   }, [router]);
 
   // Load Logs from API
+  const hasLoadedRef = useRef(false);
+  const fetchSeqRef = useRef(0);
+
   const fetchLogs = useCallback(
     async (pageToLoad = currentPage) => {
-      setLoading(true);
+      const seq = ++fetchSeqRef.current;
+      if (!hasLoadedRef.current) setLoading(true);
       try {
         const params = new URLSearchParams();
         params.set("page", String(pageToLoad));
@@ -112,6 +116,7 @@ export default function UserLogsPage() {
         const res = await fetch(`/api/user-logs?${params.toString()}`);
         const data = await res.json().catch(() => null);
 
+        if (seq !== fetchSeqRef.current) return;
         if (res.ok && data?.status === "success" && data.data) {
           setLogs(data.data.logs || []);
           setTotalItems(data.data.total || 0);
@@ -125,7 +130,10 @@ export default function UserLogsPage() {
       } catch (err: any) {
         toast.error("Communication error fetching logs");
       } finally {
-        setLoading(false);
+        if (seq === fetchSeqRef.current) {
+          hasLoadedRef.current = true;
+          setLoading(false);
+        }
       }
     },
     [currentPage, pageSize, search, selectedAction, selectedModule, selectedUserId, toast]

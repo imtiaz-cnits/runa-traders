@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   Receipt,
   Search,
@@ -110,18 +110,26 @@ export default function InvoicesPage() {
   });
   const [submittingDue, setSubmittingDue] = useState(false);
 
+  const hasLoadedRef = useRef(false);
+  const fetchSeqRef = useRef(0);
+
   const loadInvoices = async () => {
+    const seq = ++fetchSeqRef.current;
     try {
-      setLoading(true);
+      if (!hasLoadedRef.current) setLoading(true);
       const res = await fetch(`/api/invoices?search=${encodeURIComponent(search)}`);
       const data = await res.json();
+      if (seq !== fetchSeqRef.current) return;
       if (data.status === "success") {
         setInvoices(data.data);
       }
     } catch (err) {
       console.error(err);
     } finally {
-      setLoading(false);
+      if (seq === fetchSeqRef.current) {
+        hasLoadedRef.current = true;
+        setLoading(false);
+      }
     }
   };
 

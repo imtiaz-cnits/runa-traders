@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   Truck,
   Plus,
@@ -136,9 +136,13 @@ export default function PurchasesPage() {
   const [saving, setSaving] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
+  const hasLoadedRef = useRef(false);
+  const fetchSeqRef = useRef(0);
+
   const loadData = async () => {
+    const seq = ++fetchSeqRef.current;
     try {
-      setLoading(true);
+      if (!hasLoadedRef.current) setLoading(true);
       const [purRes, supRes, prodRes] = await Promise.all([
         fetch(`/api/purchases?search=${encodeURIComponent(search)}`),
         fetch("/api/suppliers"),
@@ -151,13 +155,17 @@ export default function PurchasesPage() {
         prodRes.json(),
       ]);
 
+      if (seq !== fetchSeqRef.current) return;
       if (purData.status === "success") setPurchases(purData.data);
       if (supData.status === "success") setSuppliers(supData.data);
       if (prodData.status === "success") setProducts(prodData.data);
     } catch (err) {
       console.error(err);
     } finally {
-      setLoading(false);
+      if (seq === fetchSeqRef.current) {
+        hasLoadedRef.current = true;
+        setLoading(false);
+      }
     }
   };
 

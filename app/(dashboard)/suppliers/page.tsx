@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import {
   Truck,
@@ -74,18 +74,26 @@ export default function SuppliersPage() {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   // Fetch suppliers
+  const hasLoadedRef = useRef(false);
+  const fetchSeqRef = useRef(0);
+
   const loadSuppliers = async () => {
+    const seq = ++fetchSeqRef.current;
     try {
-      setLoading(true);
+      if (!hasLoadedRef.current) setLoading(true);
       const res = await fetch(`/api/suppliers?search=${encodeURIComponent(search)}`);
       const data = await res.json();
+      if (seq !== fetchSeqRef.current) return;
       if (data.status === "success") {
         setSuppliers(data.data);
       }
     } catch (err) {
       console.error(err);
     } finally {
-      setLoading(false);
+      if (seq === fetchSeqRef.current) {
+        hasLoadedRef.current = true;
+        setLoading(false);
+      }
     }
   };
 

@@ -22,6 +22,7 @@ interface ChallanModalProps {
   isOpen: boolean;
   onClose: () => void;
   onChallanGenerated?: () => void;
+  skipConfirmation?: boolean;
 }
 
 interface ChallanItemQty {
@@ -34,6 +35,7 @@ export function ChallanModal({
   isOpen,
   onClose,
   onChallanGenerated,
+  skipConfirmation = false,
 }: ChallanModalProps) {
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
@@ -52,6 +54,7 @@ export function ChallanModal({
 
   useEffect(() => {
     if (isOpen && orderId) {
+      setPrintChallanData(null);
       loadInvoiceEligibility();
     }
   }, [isOpen, orderId]);
@@ -66,6 +69,15 @@ export function ChallanModal({
         setInvoiceData(result.data);
         if (result.data.customer?.address) {
           setDeliveryAddress(result.data.customer.address);
+        }
+        // When skipConfirmation is enabled (e.g. from POS), directly open the printable Challan slip if already issued
+        if (skipConfirmation && result.data.has_existing_challan && result.data.existing_challan?.id) {
+          const challanRes = await fetch(`/api/challans/${result.data.existing_challan.id}`);
+          const challanData = await challanRes.json();
+          if (challanData.status === "success") {
+            setPrintChallanData(challanData.data);
+            return;
+          }
         }
         // Initialize editable quantities from invoice items
         const initialBoxPcs: Record<number, ChallanItemQty> = {};
@@ -169,8 +181,10 @@ export function ChallanModal({
         if (onChallanGenerated) {
           onChallanGenerated();
         }
-        // Refresh eligibility state
-        loadInvoiceEligibility();
+        // Only refresh confirmation screen when confirmation modal is used
+        if (!skipConfirmation) {
+          loadInvoiceEligibility();
+        }
       } else {
         setError(result.message || "Failed to generate Challan");
       }
@@ -200,6 +214,18 @@ export function ChallanModal({
   };
 
   if (!isOpen) return null;
+
+  if (skipConfirmation && printChallanData) {
+    return (
+      <ChallanPrintReceipt
+        challan={printChallanData}
+        onClose={() => {
+          setPrintChallanData(null);
+          onClose();
+        }}
+      />
+    );
+  }
 
   return (
     <>

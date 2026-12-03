@@ -13,67 +13,108 @@ export async function GET(req: NextRequest) {
     const search = searchParams.get("search")?.trim().toLowerCase();
 
     const where: any = {};
+    const dueWhere: any = {};
 
     if (startDate && endDate) {
-      const start = new Date(startDate);
-      start.setHours(0, 0, 0, 0);
-      const end = new Date(endDate);
-      end.setHours(23, 59, 59, 999);
+      const rangeStart = new Date(`${startDate}T00:00:00.000+06:00`);
+      const rangeEnd = new Date(`${endDate}T23:59:59.999+06:00`);
+      const rangeStartUtcDate = new Date(`${startDate}T00:00:00.000Z`);
+      const rangeEndUtcDate = new Date(`${endDate}T23:59:59.999Z`);
 
-      where.created_at = {
-        gte: start,
-        lte: end,
-      };
+      where.OR = [
+        { created_at: { gte: rangeStart, lte: rangeEnd } },
+        { invoice_date: { gte: rangeStartUtcDate, lte: rangeEndUtcDate } },
+      ];
+      dueWhere.OR = [
+        { created_at: { gte: rangeStart, lte: rangeEnd } },
+        { due_collection_date: { gte: rangeStartUtcDate, lte: rangeEndUtcDate } },
+      ];
     } else if (startDate) {
-      const start = new Date(startDate);
-      start.setHours(0, 0, 0, 0);
-      where.created_at = { gte: start };
+      const rangeStart = new Date(`${startDate}T00:00:00.000+06:00`);
+      const rangeStartUtcDate = new Date(`${startDate}T00:00:00.000Z`);
+      where.OR = [
+        { created_at: { gte: rangeStart } },
+        { invoice_date: { gte: rangeStartUtcDate } },
+      ];
+      dueWhere.OR = [
+        { created_at: { gte: rangeStart } },
+        { due_collection_date: { gte: rangeStartUtcDate } },
+      ];
     } else if (endDate) {
-      const end = new Date(endDate);
-      end.setHours(23, 59, 59, 999);
-      where.created_at = { lte: end };
+      const rangeEnd = new Date(`${endDate}T23:59:59.999+06:00`);
+      const rangeEndUtcDate = new Date(`${endDate}T23:59:59.999Z`);
+      where.OR = [
+        { created_at: { lte: rangeEnd } },
+        { invoice_date: { lte: rangeEndUtcDate } },
+      ];
+      dueWhere.OR = [
+        { created_at: { lte: rangeEnd } },
+        { due_collection_date: { lte: rangeEndUtcDate } },
+      ];
     }
 
     if (customerId && customerId !== "all") {
       where.customer_id = BigInt(customerId);
+      dueWhere.customer_id = BigInt(customerId);
     }
 
-    const orders = await prisma.orders.findMany({
-      where,
-      orderBy: { id: "desc" },
-      include: {
-        customers: {
-          select: {
-            id: true,
-            customer_name: true,
-            mobile: true,
+    const [orders, dueCollectionRecords] = await Promise.all([
+      prisma.orders.findMany({
+        where,
+        orderBy: { id: "desc" },
+        include: {
+          customers: {
+            select: {
+              id: true,
+              customer_name: true,
+              mobile: true,
+            },
           },
-        },
-        order_details: {
-          include: {
-            products: {
-              select: {
-                id: true,
-                product_name: true,
-                cost_price: true,
-                sell_price: true,
+          order_details: {
+            include: {
+              products: {
+                select: {
+                  id: true,
+                  product_name: true,
+                  cost_price: true,
+                  sell_price: true,
+                },
               },
             },
           },
-        },
-        product_returns: {
-          select: {
-            id: true,
-            amount: true,
+          product_returns: {
+            select: {
+              id: true,
+              amount: true,
+            },
           },
         },
-      },
-    });
+      }),
+      prisma.customer_payment_details.findMany({
+        where: dueWhere,
+        orderBy: { id: "desc" },
+        include: {
+          customers: {
+            select: {
+              id: true,
+              customer_name: true,
+              mobile: true,
+            },
+          },
+          users: {
+            select: {
+              id: true,
+              name: true,
+            },
+          },
+        },
+      }),
+    ]);
 
     let totalSalesAmount = 0;
     let totalCostAmount = 0;
     let totalGrossProfit = 0;
-    let totalPaidAmount = 0;
+    let totalOrderPaidAmount = 0;
     let totalDueAmount = 0;
     let totalDiscountAmount = 0;
     let totalReturnAmount = 0;
@@ -109,7 +150,7 @@ export async function GET(req: NextRequest) {
       totalSalesAmount += netInvoiceAmount;
       totalCostAmount += costSum;
       totalGrossProfit += profit;
-      totalPaidAmount += paid;
+      totalOrderPaidAmount += paid;
       totalDueAmount += due;
       totalDiscountAmount += discount;
       totalReturnAmount += returnAmount;
@@ -139,12 +180,51 @@ export async function GET(req: NextRequest) {
       };
     });
 
+    const totalDueCollected = dueCollectionRecords.reduce(
+      (sum, d) => sum + parseFloat(String(d.paid_amount || "0")),
+      0
+    );
+
+    // Match Dashboard Cash Collection logic: POS order payments + Customer due collections
+    const totalPaidAmount = totalOrderPaidAmount + totalDueCollected;
+
+    let formattedDueCollections = dueCollectionRecords.map((d) => {
+      const colDateStr = d.due_collection_date
+        ? d.due_collection_date.toISOString().split("T")[0]
+        : new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Dhaka" }).format(d.created_at);
+
+      return {
+        id: Number(d.id),
+        customer_id: Number(d.customer_id),
+        customer_name: d.customers?.customer_name || "Walk-in Customer",
+        customer_mobile: d.customers?.mobile || "",
+        previous_due_amount: parseFloat(String(d.previous_due_amount || "0")),
+        paid_amount: parseFloat(String(d.paid_amount || "0")),
+        discount_amount: parseFloat(String(d.discount_amount || "0")),
+        due_amount: parseFloat(String(d.due_amount || "0")),
+        payment_method: d.payment_method || "Cash",
+        transaction_id: d.transaction_id || null,
+        payment_status: d.payment_status || "Paid",
+        collected_by: d.users?.name || "System",
+        date: colDateStr,
+        created_at: d.created_at,
+      };
+    });
+
     if (search) {
       formatted = formatted.filter(
         (o) =>
           o.order_no.toLowerCase().includes(search) ||
           o.customer_name.toLowerCase().includes(search) ||
           o.customer_mobile.includes(search)
+      );
+      formattedDueCollections = formattedDueCollections.filter(
+        (d) =>
+          d.customer_name.toLowerCase().includes(search) ||
+          d.customer_mobile.includes(search) ||
+          d.payment_method.toLowerCase().includes(search) ||
+          (d.transaction_id && d.transaction_id.toLowerCase().includes(search)) ||
+          d.date.includes(search)
       );
     }
 
@@ -166,11 +246,14 @@ export async function GET(req: NextRequest) {
         total_cost_amount: totalCostAmount,
         total_gross_profit: isAdmin ? totalGrossProfit : null,
         total_paid_amount: totalPaidAmount,
+        total_order_paid_amount: totalOrderPaidAmount,
+        total_due_collected: totalDueCollected,
         total_due_amount: totalDueAmount,
         total_discount_amount: totalDiscountAmount,
         total_return_amount: totalReturnAmount,
       },
       data: sanitizedData,
+      due_collections: formattedDueCollections,
     });
   } catch (error: any) {
     console.error("Sales Report API Error:", error);

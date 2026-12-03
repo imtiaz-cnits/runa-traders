@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   PackageX,
   AlertTriangle,
@@ -61,12 +61,17 @@ export default function StockOutReportPage() {
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(20);
 
+  const hasLoadedRef = useRef(false);
+  const fetchSeqRef = useRef(0);
+
   const loadData = async () => {
+    const seq = ++fetchSeqRef.current;
     try {
-      setLoading(true);
+      if (!hasLoadedRef.current) setLoading(true);
       const url = `/api/reports/stock-out?filter=${activeTab}&search=${encodeURIComponent(search)}`;
       const res = await fetch(url);
       const data = await res.json();
+      if (seq !== fetchSeqRef.current) return;
       if (data.status === "success") {
         setProducts(data.data);
         setFastMovers(data.fast_movers);
@@ -75,7 +80,10 @@ export default function StockOutReportPage() {
     } catch (err) {
       console.error(err);
     } finally {
-      setLoading(false);
+      if (seq === fetchSeqRef.current) {
+        hasLoadedRef.current = true;
+        setLoading(false);
+      }
     }
   };
 
@@ -132,7 +140,6 @@ export default function StockOutReportPage() {
           <div><strong>Office:</strong> Success Super Market,</div>
           <div>Sadar Police Fari, Ataikula Road, Pabna.</div>
           <div><strong>Mobile:</strong> 01711-968720</div>
-          <div><strong>E-mail:</strong> runatraders2018@gmail.com</div>
         </div>
       </div>
 

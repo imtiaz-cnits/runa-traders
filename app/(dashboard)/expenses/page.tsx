@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   Wallet,
   Plus,
@@ -107,9 +107,13 @@ export default function ExpensesPage() {
   const [savingNewCat, setSavingNewCat] = useState(false);
   const [newCatError, setNewCatError] = useState("");
 
+  const hasLoadedRef = useRef(false);
+  const fetchSeqRef = useRef(0);
+
   const loadData = async () => {
+    const seq = ++fetchSeqRef.current;
     try {
-      setLoading(true);
+      if (!hasLoadedRef.current) setLoading(true);
       let url = `/api/expenses?search=${encodeURIComponent(search)}`;
       if (selectedTypeFilter !== "all") url += `&type_id=${selectedTypeFilter}`;
       if (fromDate) url += `&from_date=${fromDate}`;
@@ -129,6 +133,7 @@ export default function ExpensesPage() {
         openRes.json(),
       ]);
 
+      if (seq !== fetchSeqRef.current) return;
       if (expData.status === "success") {
         setExpenses(expData.data);
         setSummary(expData.summary);
@@ -143,7 +148,10 @@ export default function ExpensesPage() {
     } catch (err) {
       console.error(err);
     } finally {
-      setLoading(false);
+      if (seq === fetchSeqRef.current) {
+        hasLoadedRef.current = true;
+        setLoading(false);
+      }
     }
   };
 

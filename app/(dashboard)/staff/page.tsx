@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   Users,
   Plus,
@@ -82,9 +82,13 @@ export default function StaffPage() {
   const [isDeleting, setIsDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
 
+  const hasLoadedRef = useRef(false);
+  const fetchSeqRef = useRef(0);
+
   const loadData = async () => {
+    const seq = ++fetchSeqRef.current;
     try {
-      setLoading(true);
+      if (!hasLoadedRef.current) setLoading(true);
       const url = search
         ? `/api/staff?search=${encodeURIComponent(search)}`
         : "/api/staff";
@@ -99,6 +103,7 @@ export default function StaffPage() {
         typesRes.json(),
       ]);
 
+      if (seq !== fetchSeqRef.current) return;
       if (staffData.status === "success") {
         setStaffList(staffData.data);
       }
@@ -108,7 +113,10 @@ export default function StaffPage() {
     } catch (err) {
       console.error("Failed to load staff list", err);
     } finally {
-      setLoading(false);
+      if (seq === fetchSeqRef.current) {
+        hasLoadedRef.current = true;
+        setLoading(false);
+      }
     }
   };
 

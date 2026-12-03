@@ -1851,7 +1851,6 @@ function ReturnsManagementContent() {
                     <div><strong>Office:</strong> Success Super Market,</div>
                     <div>Sadar Police Fari, Ataikula Road, Pabna.</div>
                     <div><strong>Mobile:</strong> 01711-968720</div>
-                    <div><strong>E-mail:</strong> runatraders2018@gmail.com</div>
                   </div>
                 </div>
 

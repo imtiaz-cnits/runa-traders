@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   Tag,
   Plus,
@@ -51,21 +51,29 @@ export default function ExpenseTypesPage() {
   const [isDeleting, setIsDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
 
+  const hasLoadedRef = useRef(false);
+  const fetchSeqRef = useRef(0);
+
   const loadExpenseTypes = async () => {
+    const seq = ++fetchSeqRef.current;
     try {
-      setLoading(true);
+      if (!hasLoadedRef.current) setLoading(true);
       const url = search
         ? `/api/expense-types?search=${encodeURIComponent(search)}`
         : "/api/expense-types";
       const res = await fetch(url);
       const data = await res.json();
+      if (seq !== fetchSeqRef.current) return;
       if (data.status === "success") {
         setTypes(data.data);
       }
     } catch (err) {
       console.error("Failed to load expense types", err);
     } finally {
-      setLoading(false);
+      if (seq === fetchSeqRef.current) {
+        hasLoadedRef.current = true;
+        setLoading(false);
+      }
     }
   };
 

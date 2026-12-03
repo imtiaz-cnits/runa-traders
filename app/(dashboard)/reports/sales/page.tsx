@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   FileSpreadsheet,
   Search,
@@ -14,6 +14,8 @@ import {
   ArrowUpRight,
   Filter,
   RotateCcw,
+  Wallet,
+  ArrowLeft,
 } from "lucide-react";
 import { formatBdCurrency } from "@/lib/utils";
 import { CustomDatePicker } from "@/components/ui/date-picker";
@@ -39,24 +41,56 @@ interface SalesOrder {
   date: string;
 }
 
+interface DueCollectionRecord {
+  id: number;
+  customer_id: number;
+  customer_name: string;
+  customer_mobile: string;
+  previous_due_amount: number;
+  paid_amount: number;
+  discount_amount: number;
+  due_amount: number;
+  payment_method: string;
+  transaction_id: string | null;
+  payment_status: string;
+  collected_by: string;
+  date: string;
+}
+
 interface Summary {
   total_orders: number;
   total_sales_amount: number;
   total_cost_amount: number;
   total_gross_profit: number;
   total_paid_amount: number;
+  total_order_paid_amount?: number;
+  total_due_collected?: number;
   total_due_amount: number;
   total_discount_amount: number;
   total_return_amount: number;
 }
 
+function getBdTodayStr(): string {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Dhaka",
+  }).format(new Date());
+}
+
+function shiftDateStr(dateStr: string, deltaDays: number): string {
+  const [y, m, d] = dateStr.split("-").map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d + deltaDays));
+  return dt.toISOString().split("T")[0];
+}
+
 export default function SalesReportPage() {
   const [orders, setOrders] = useState<SalesOrder[]>([]);
+  const [dueCollections, setDueCollections] = useState<DueCollectionRecord[]>([]);
   const [summary, setSummary] = useState<Summary | null>(null);
   const [loading, setLoading] = useState(true);
+  const [viewMode, setViewMode] = useState<"sales" | "due_collections">("sales");
 
   // Filters & Auth
-  const getTodayStr = () => new Date().toISOString().split("T")[0];
+  const getTodayStr = () => getBdTodayStr();
   const [activePreset, setActivePreset] = useState<string>("today");
   const [startDate, setStartDate] = useState(getTodayStr());
   const [endDate, setEndDate] = useState(getTodayStr());
@@ -64,6 +98,8 @@ export default function SalesReportPage() {
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(20);
   const [isAdmin, setIsAdmin] = useState(true);
+  const hasLoadedRef = useRef(false);
+  const fetchSeqRef = useRef(0);
 
   useEffect(() => {
     try {
@@ -74,33 +110,46 @@ export default function SalesReportPage() {
     }
   }, []);
 
-  const loadData = async () => {
+  const loadData = useCallback(async () => {
+    const seq = ++fetchSeqRef.current;
     try {
-      setLoading(true);
+      if (!hasLoadedRef.current) setLoading(true);
       let url = `/api/reports/sales?search=${encodeURIComponent(search)}`;
       if (startDate) url += `&start_date=${startDate}`;
       if (endDate) url += `&end_date=${endDate}`;
 
-      const res = await fetch(url);
+      const res = await fetch(url, { cache: "no-store" });
       const data = await res.json();
+      if (seq !== fetchSeqRef.current) return;
       if (data.status === "success") {
-        setOrders(data.data);
+        setOrders(data.data || []);
+        setDueCollections(data.due_collections || []);
         setSummary(data.summary);
       }
     } catch (err) {
       console.error(err);
     } finally {
-      setLoading(false);
+      if (seq === fetchSeqRef.current) {
+        hasLoadedRef.current = true;
+        setLoading(false);
+      }
     }
-  };
+  }, [search, startDate, endDate]);
 
   useEffect(() => {
     loadData();
-  }, [search, startDate, endDate]);
+  }, [loadData]);
+
+  useEffect(() => {
+    const handleFocus = () => {
+      loadData();
+    };
+    window.addEventListener("focus", handleFocus);
+    return () => window.removeEventListener("focus", handleFocus);
+  }, [loadData]);
 
   const setPreset = (preset: "today" | "yesterday" | "7days" | "month" | "reset") => {
-    const now = new Date();
-    const todayStr = now.toISOString().split("T")[0];
+    const todayStr = getBdTodayStr();
 
     if (preset === "today" || preset === "reset") {
       setActivePreset("today");
@@ -109,23 +158,17 @@ export default function SalesReportPage() {
       if (preset === "reset") setSearch("");
     } else if (preset === "yesterday") {
       setActivePreset("yesterday");
-      const y = new Date();
-      y.setDate(y.getDate() - 1);
-      const yStr = y.toISOString().split("T")[0];
+      const yStr = shiftDateStr(todayStr, -1);
       setStartDate(yStr);
       setEndDate(yStr);
     } else if (preset === "7days") {
       setActivePreset("7days");
-      const past = new Date();
-      past.setDate(past.getDate() - 7);
-      setStartDate(past.toISOString().split("T")[0]);
+      setStartDate(shiftDateStr(todayStr, -6));
       setEndDate(todayStr);
     } else if (preset === "month") {
       setActivePreset("month");
-      const firstDay = new Date(now.getFullYear(), now.getMonth(), 1)
-        .toISOString()
-        .split("T")[0];
-      setStartDate(firstDay);
+      const [y, m] = todayStr.split("-");
+      setStartDate(`${y}-${m}-01`);
       setEndDate(todayStr);
     }
     setCurrentPage(1);
@@ -133,6 +176,9 @@ export default function SalesReportPage() {
 
   const startIndex = (currentPage - 1) * pageSize;
   const displayedOrders = orders.slice(startIndex, startIndex + pageSize);
+  const displayedDueCollections = dueCollections.slice(startIndex, startIndex + pageSize);
+  const totalDueCollectionAmount = dueCollections.reduce((sum, item) => sum + item.paid_amount, 0);
+  const totalDueCollectionDiscount = dueCollections.reduce((sum, item) => sum + item.discount_amount, 0);
 
   return (
     <div className="space-y-4 font-sans relative print:space-y-2 print:flex print:flex-col print:justify-between print:min-h-[calc(297mm-48px)]">
@@ -158,10 +204,14 @@ export default function SalesReportPage() {
         {/* Center: Report Title & Period */}
         <div className="text-center px-2 flex-1">
           <h2 className="text-sm sm:text-base font-black uppercase tracking-wider text-black m-0 leading-tight">
-            Sales &amp; Gross Profit Statement
+            {viewMode === "due_collections"
+              ? "Customer Due Collection Statement"
+              : "Sales & Gross Profit Statement"}
           </h2>
           <div className="text-[10.5px] font-bold text-slate-800 mt-0.5">
-            বিক্রয় ও মোট লাভ-লোকসান বিবরণী
+            {viewMode === "due_collections"
+              ? "গ্রাহকের বকেয়া আদায় বিবরণী"
+              : "বিক্রয় ও মোট লাভ-লোকসান বিবরণী"}
           </div>
           <div className="text-[9px] text-slate-600 mt-0.5 font-medium">
             {startDate || endDate
@@ -176,7 +226,6 @@ export default function SalesReportPage() {
           <div><strong>Office:</strong> Success Super Market,</div>
           <div>Sadar Police Fari, Ataikula Road, Pabna.</div>
           <div><strong>Mobile:</strong> 01711-968720</div>
-          <div><strong>E-mail:</strong> runatraders2018@gmail.com</div>
         </div>
       </div>
 
@@ -200,13 +249,50 @@ export default function SalesReportPage() {
           </div>
         </div>
 
-        <button
-          onClick={() => window.print()}
-          className="h-[38px] px-3.5 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer self-start sm:self-auto border border-[#cbd5e1] dark:border-[#334155]"
-        >
-          <Printer className="w-4 h-4" />
-          <span>Print Statement</span>
-        </button>
+        <div className="flex items-center gap-2 self-start sm:self-auto flex-wrap">
+          {viewMode === "due_collections" && (
+            <button
+              type="button"
+              onClick={() => {
+                setViewMode("sales");
+                setCurrentPage(1);
+              }}
+              className="h-[38px] px-3.5 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer border border-[#cbd5e1] dark:border-[#334155]"
+            >
+              <ArrowLeft className="w-4 h-4" />
+              <span>Back</span>
+            </button>
+          )}
+
+          <button
+            type="button"
+            onClick={() => {
+              if (viewMode === "due_collections") {
+                setViewMode("sales");
+                setCurrentPage(1);
+              } else {
+                setViewMode("due_collections");
+                setPreset("today");
+              }
+            }}
+            className={`h-[38px] px-3.5 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer border ${
+              viewMode === "due_collections"
+                ? "bg-gradient-to-r from-[#991b1b] to-[#dc2626] text-white border-transparent shadow-xs"
+                : "bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border-[#cbd5e1] dark:border-[#334155]"
+            }`}
+          >
+            <Wallet className="w-4 h-4" />
+            <span>Today Due Collection</span>
+          </button>
+
+          <button
+            onClick={() => window.print()}
+            className="h-[38px] px-3.5 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer border border-[#cbd5e1] dark:border-[#334155]"
+          >
+            <Printer className="w-4 h-4" />
+            <span>Print Statement</span>
+          </button>
+        </div>
       </div>
 
       {/* 2. Four Financial Summary Cards (1 col mobile, 2 col sm, 4 col lg, 2 Columns in Print) */}
@@ -231,11 +317,15 @@ export default function SalesReportPage() {
               Cash Collected
             </div>
             <div className="text-[11px] print:text-[8.5px] text-slate-400 print:text-slate-500 mt-0.5 print:mt-0">
-              Paid at counter / POS
+              {viewMode === "due_collections" ? "Due collection amount" : "Paid at counter & dues"}
             </div>
           </div>
           <div className="text-xl print:text-sm font-black text-emerald-600 dark:text-emerald-400 print:text-black mt-1 print:mt-0 print:text-right shrink-0">
-            {formatBdCurrency(summary?.total_paid_amount || 0)}
+            {formatBdCurrency(
+              viewMode === "due_collections"
+                ? totalDueCollectionAmount
+                : summary?.total_paid_amount || 0
+            )}
           </div>
         </div>
 
@@ -275,7 +365,11 @@ export default function SalesReportPage() {
         <div className="relative flex-1 max-w-sm">
           <input
             type="text"
-            placeholder="Search invoice or customer..."
+            placeholder={
+              viewMode === "due_collections"
+                ? "Search customer, mobile, or payment method..."
+                : "Search invoice or customer..."
+            }
             value={search}
             onChange={(e) => {
               setSearch(e.target.value);
@@ -371,88 +465,183 @@ export default function SalesReportPage() {
       {/* 4. Desktop Table (Always Visible in Print) */}
       <div className="hidden md:block print:block print:w-full bg-white dark:bg-[#0f172a] rounded-2xl border border-[#cbd5e1] dark:border-[#334155] shadow-xs overflow-hidden print:border-none print:shadow-none print:rounded-none">
         <div className="overflow-x-auto print:overflow-visible">
-          <table id="sales-report-table" className="w-full text-left text-xs border-collapse">
-            <thead>
-              <tr className="table-header-brand bg-gradient-to-r from-[#881337] via-[#991b1b] to-[#b91c1c] text-white font-bold whitespace-nowrap">
-                <th className="py-3 px-3 text-center w-[50px]">SL</th>
-                <th className="py-3 px-4">Invoice / Date</th>
-                <th className="py-3 px-4">Customer</th>
-                <th className="py-3 px-3 text-center">Items</th>
-                <th className="py-3 px-3 text-right">Cost Price (৳)</th>
-                <th className="py-3 px-3 text-right">Selling Total (৳)</th>
-                <th className="py-3 px-3 text-right">Paid (৳)</th>
-                <th className="py-3 px-3 text-right">Due (৳)</th>
-                {isAdmin && <th className="py-3 px-4 text-right">Profit (৳)</th>}
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-              {loading ? (
-                <TableSkeleton rows={8} cols={isAdmin ? 9 : 8} />
-              ) : orders.length === 0 ? (
-                <tr>
-                  <td colSpan={isAdmin ? 9 : 8} className="py-10 text-center text-slate-400 font-bold">
-                    No sales invoices found for the specified period.
-                  </td>
+          {viewMode === "due_collections" ? (
+            <table id="due-collection-report-table" className="w-full text-left text-xs border-collapse">
+              <thead>
+                <tr className="table-header-brand bg-gradient-to-r from-[#881337] via-[#991b1b] to-[#b91c1c] text-white font-bold whitespace-nowrap">
+                  <th className="py-3 px-3 text-center w-[50px]">SL</th>
+                  <th className="py-3 px-4">Collection Date</th>
+                  <th className="py-3 px-4">Customer</th>
+                  <th className="py-3 px-3">Payment Method</th>
+                  <th className="py-3 px-3 text-right">Previous Due (৳)</th>
+                  <th className="py-3 px-3 text-right">Discount (৳)</th>
+                  <th className="py-3 px-3 text-right">Due Collection Amount (৳)</th>
+                  <th className="py-3 px-4 text-right">Remaining Due (৳)</th>
                 </tr>
-              ) : (
-                displayedOrders.map((o, idx) => (
-                  <tr
-                    key={o.id}
-                    className="hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors"
-                  >
-                    <td className="py-3 px-3 text-center font-bold text-slate-500">
-                      {startIndex + idx + 1}
+              </thead>
+              <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                {loading ? (
+                  <TableSkeleton rows={8} cols={8} />
+                ) : dueCollections.length === 0 ? (
+                  <tr>
+                    <td colSpan={8} className="py-10 text-center text-slate-400 font-bold">
+                      No due collections found for the specified period.
                     </td>
-                    <td className="py-3 px-4">
-                      <div className="font-bold text-slate-800 dark:text-slate-100">
-                        {o.order_no}
-                      </div>
-                      <div className="text-[10px] text-slate-400 font-mono mt-0.5">
-                        {o.date}
-                      </div>
-                    </td>
-                    <td className="py-3 px-4">
-                      <div className="font-bold text-slate-800 dark:text-slate-100">
-                        {o.customer_name}
-                      </div>
-                      {o.customer_mobile && (
-                        <div className="text-[10px] text-slate-400">
-                          {o.customer_mobile}
-                        </div>
-                      )}
-                    </td>
-                    <td className="py-3 px-3 text-center font-bold text-slate-700 dark:text-slate-300">
-                      {o.items_count}
-                    </td>
-                    <td className="py-3 px-3 text-right font-medium text-slate-600 dark:text-slate-400">
-                      {formatBdCurrency(o.cost_amount)}
-                    </td>
-                    <td className="py-3 px-3 text-right font-black text-slate-900 dark:text-white">
-                      {formatBdCurrency(o.net_amount)}
-                    </td>
-                    <td className="py-3 px-3 text-right font-bold text-emerald-600 dark:text-emerald-400">
-                      {formatBdCurrency(o.paid_amount)}
-                    </td>
-                    <td className="py-3 px-3 text-right font-bold text-rose-600 dark:text-rose-400">
-                      {formatBdCurrency(o.due_amount)}
-                    </td>
-                    {isAdmin && (
-                      <td className="py-3 px-4 text-right font-black text-emerald-700 dark:text-emerald-300">
-                        {formatBdCurrency(o.profit_amount)}
-                      </td>
-                    )}
                   </tr>
-                ))
+                ) : (
+                  displayedDueCollections.map((d, idx) => (
+                    <tr
+                      key={d.id}
+                      className="hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors"
+                    >
+                      <td className="py-3 px-3 text-center font-bold text-slate-500">
+                        {startIndex + idx + 1}
+                      </td>
+                      <td className="py-3 px-4">
+                        <div className="font-mono font-bold text-slate-800 dark:text-slate-100">
+                          {d.date}
+                        </div>
+                        <div className="text-[10px] text-slate-400 mt-0.5">
+                          By: {d.collected_by}
+                        </div>
+                      </td>
+                      <td className="py-3 px-4">
+                        <div className="font-bold text-slate-800 dark:text-slate-100">
+                          {d.customer_name}
+                        </div>
+                        {d.customer_mobile && (
+                          <div className="text-[10px] text-slate-400">
+                            {d.customer_mobile}
+                          </div>
+                        )}
+                      </td>
+                      <td className="py-3 px-3">
+                        <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 text-[11px] font-bold">
+                          {d.payment_method}
+                        </span>
+                        {d.transaction_id && (
+                          <div className="text-[10px] text-slate-400 font-mono mt-0.5">
+                            Trx: {d.transaction_id}
+                          </div>
+                        )}
+                      </td>
+                      <td className="py-3 px-3 text-right font-medium text-slate-600 dark:text-slate-400">
+                        {formatBdCurrency(d.previous_due_amount)}
+                      </td>
+                      <td className="py-3 px-3 text-right font-medium text-amber-600 dark:text-amber-400">
+                        {formatBdCurrency(d.discount_amount)}
+                      </td>
+                      <td className="py-3 px-3 text-right font-black text-emerald-600 dark:text-emerald-400">
+                        {formatBdCurrency(d.paid_amount)}
+                      </td>
+                      <td className="py-3 px-4 text-right font-bold text-rose-600 dark:text-rose-400">
+                        {formatBdCurrency(d.due_amount)}
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+              {dueCollections.length > 0 && (
+                <tfoot>
+                  <tr className="bg-slate-100/90 dark:bg-slate-800/80 border-t-2 border-slate-300 dark:border-slate-700 font-black text-slate-900 dark:text-white">
+                    <td colSpan={5} className="py-3 px-4 text-right uppercase tracking-wider text-xs">
+                      Total Due Collection ({dueCollections.length} records):
+                    </td>
+                    <td className="py-3 px-3 text-right font-bold text-amber-700 dark:text-amber-400">
+                      {formatBdCurrency(totalDueCollectionDiscount)}
+                    </td>
+                    <td className="py-3 px-3 text-right font-black text-sm text-emerald-700 dark:text-emerald-300">
+                      {formatBdCurrency(totalDueCollectionAmount)}
+                    </td>
+                    <td className="py-3 px-4 text-right text-slate-400">—</td>
+                  </tr>
+                </tfoot>
               )}
-            </tbody>
-          </table>
+            </table>
+          ) : (
+            <table id="sales-report-table" className="w-full text-left text-xs border-collapse">
+              <thead>
+                <tr className="table-header-brand bg-gradient-to-r from-[#881337] via-[#991b1b] to-[#b91c1c] text-white font-bold whitespace-nowrap">
+                  <th className="py-3 px-3 text-center w-[50px]">SL</th>
+                  <th className="py-3 px-4">Invoice / Date</th>
+                  <th className="py-3 px-4">Customer</th>
+                  <th className="py-3 px-3 text-center">Items</th>
+                  <th className="py-3 px-3 text-right">Cost Price (৳)</th>
+                  <th className="py-3 px-3 text-right">Selling Total (৳)</th>
+                  <th className="py-3 px-3 text-right">Paid (৳)</th>
+                  <th className="py-3 px-3 text-right">Due (৳)</th>
+                  {isAdmin && <th className="py-3 px-4 text-right">Profit (৳)</th>}
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                {loading ? (
+                  <TableSkeleton rows={8} cols={isAdmin ? 9 : 8} />
+                ) : orders.length === 0 ? (
+                  <tr>
+                    <td colSpan={isAdmin ? 9 : 8} className="py-10 text-center text-slate-400 font-bold">
+                      No sales invoices found for the specified period.
+                    </td>
+                  </tr>
+                ) : (
+                  displayedOrders.map((o, idx) => (
+                    <tr
+                      key={o.id}
+                      className="hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors"
+                    >
+                      <td className="py-3 px-3 text-center font-bold text-slate-500">
+                        {startIndex + idx + 1}
+                      </td>
+                      <td className="py-3 px-4">
+                        <div className="font-bold text-slate-800 dark:text-slate-100">
+                          {o.order_no}
+                        </div>
+                        <div className="text-[10px] text-slate-400 font-mono mt-0.5">
+                          {o.date}
+                        </div>
+                      </td>
+                      <td className="py-3 px-4">
+                        <div className="font-bold text-slate-800 dark:text-slate-100">
+                          {o.customer_name}
+                        </div>
+                        {o.customer_mobile && (
+                          <div className="text-[10px] text-slate-400">
+                            {o.customer_mobile}
+                          </div>
+                        )}
+                      </td>
+                      <td className="py-3 px-3 text-center font-bold text-slate-700 dark:text-slate-300">
+                        {o.items_count}
+                      </td>
+                      <td className="py-3 px-3 text-right font-medium text-slate-600 dark:text-slate-400">
+                        {formatBdCurrency(o.cost_amount)}
+                      </td>
+                      <td className="py-3 px-3 text-right font-black text-slate-900 dark:text-white">
+                        {formatBdCurrency(o.net_amount)}
+                      </td>
+                      <td className="py-3 px-3 text-right font-bold text-emerald-600 dark:text-emerald-400">
+                        {formatBdCurrency(o.paid_amount)}
+                      </td>
+                      <td className="py-3 px-3 text-right font-bold text-rose-600 dark:text-rose-400">
+                        {formatBdCurrency(o.due_amount)}
+                      </td>
+                      {isAdmin && (
+                        <td className="py-3 px-4 text-right font-black text-emerald-700 dark:text-emerald-300">
+                          {formatBdCurrency(o.profit_amount)}
+                        </td>
+                      )}
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          )}
         </div>
 
         {/* Desktop Pagination (Hidden in Print) */}
         <div className="print:hidden">
           <Pagination
             currentPage={currentPage}
-            totalItems={orders.length}
+            totalItems={viewMode === "due_collections" ? dueCollections.length : orders.length}
             pageSize={pageSize}
             onPageChange={setCurrentPage}
             onPageSizeChange={(newSize) => {
@@ -468,6 +657,70 @@ export default function SalesReportPage() {
       <div className="block md:hidden print:hidden space-y-2.5">
         {loading ? (
           <CardSkeleton count={5} />
+        ) : viewMode === "due_collections" ? (
+          displayedDueCollections.length === 0 ? (
+            <div className="p-8 text-center text-slate-400 font-bold bg-white dark:bg-[#0f172a] rounded-2xl border border-[#cbd5e1] dark:border-[#334155]">
+              No due collections found for the specified period.
+            </div>
+          ) : (
+            <>
+              {displayedDueCollections.map((d) => (
+                <div
+                  key={d.id}
+                  className="bg-white dark:bg-[#0f172a] p-3.5 rounded-2xl border border-[#cbd5e1] dark:border-[#334155] shadow-xs space-y-2"
+                >
+                  <div className="flex items-start justify-between">
+                    <div>
+                      <span className="font-bold text-xs text-slate-800 dark:text-white">
+                        {d.customer_name}
+                      </span>
+                      {d.customer_mobile && (
+                        <p className="text-[11px] text-slate-500">{d.customer_mobile}</p>
+                      )}
+                    </div>
+                    <span className="font-black text-xs text-emerald-600 dark:text-emerald-400">
+                      {formatBdCurrency(d.paid_amount)}
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-3 gap-2 text-center text-xs py-1.5 border-y border-slate-100 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/40 rounded-xl">
+                    <div>
+                      <div className="text-[10px] text-slate-400">Prev Due</div>
+                      <div className="font-bold text-slate-700 dark:text-slate-300">
+                        {formatBdCurrency(d.previous_due_amount)}
+                      </div>
+                    </div>
+                    <div>
+                      <div className="text-[10px] text-slate-400">Discount</div>
+                      <div className="font-bold text-amber-600">
+                        {formatBdCurrency(d.discount_amount)}
+                      </div>
+                    </div>
+                    <div>
+                      <div className="text-[10px] text-slate-400">Remaining</div>
+                      <div className="font-bold text-rose-600">
+                        {formatBdCurrency(d.due_amount)}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center justify-between text-[10px] text-slate-400">
+                    <span>Method: {d.payment_method}</span>
+                    <span>Date: {d.date}</span>
+                  </div>
+                </div>
+              ))}
+
+              <div className="bg-slate-100 dark:bg-slate-800/80 p-3.5 rounded-2xl border border-slate-300 dark:border-slate-700 flex items-center justify-between">
+                <span className="text-xs font-black uppercase text-slate-700 dark:text-slate-200">
+                  Total Due Collection ({dueCollections.length})
+                </span>
+                <span className="text-sm font-black text-emerald-700 dark:text-emerald-300">
+                  {formatBdCurrency(totalDueCollectionAmount)}
+                </span>
+              </div>
+            </>
+          )
         ) : displayedOrders.length === 0 ? (
           <div className="p-8 text-center text-slate-400 font-bold bg-white dark:bg-[#0f172a] rounded-2xl border border-[#cbd5e1] dark:border-[#334155]">
             No sales invoices found for the specified period.
@@ -515,7 +768,7 @@ export default function SalesReportPage() {
         <div className="bg-white dark:bg-[#0f172a] rounded-2xl border border-[#cbd5e1] dark:border-[#334155] overflow-hidden">
           <Pagination
             currentPage={currentPage}
-            totalItems={orders.length}
+            totalItems={viewMode === "due_collections" ? dueCollections.length : orders.length}
             pageSize={pageSize}
             onPageChange={setCurrentPage}
             onPageSizeChange={(newSize) => {
@@ -575,23 +828,28 @@ export default function SalesReportPage() {
             page-break-inside: avoid !important;
             break-inside: avoid !important;
           }
-          #sales-report-table {
+          #sales-report-table,
+          #due-collection-report-table {
             width: 100% !important;
             max-width: 100% !important;
             table-layout: fixed !important;
             border-collapse: collapse !important;
           }
-          #sales-report-table thead {
+          #sales-report-table thead,
+          #due-collection-report-table thead {
             display: table-header-group !important;
           }
-          #sales-report-table thead tr {
+          #sales-report-table thead tr,
+          #due-collection-report-table thead tr {
             white-space: normal !important;
             background: #881337 !important;
             -webkit-print-color-adjust: exact !important;
             print-color-adjust: exact !important;
           }
           #sales-report-table th,
-          #sales-report-table td {
+          #sales-report-table td,
+          #due-collection-report-table th,
+          #due-collection-report-table td {
             padding: 5px 3px !important;
             font-size: 8.5px !important;
             line-height: 1.2 !important;

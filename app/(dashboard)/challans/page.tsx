@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import {
   Truck,
   Search,
@@ -33,8 +33,12 @@ export default function ChallansPage() {
   // Selected Challan for View / Print
   const [selectedChallan, setSelectedChallan] = useState<ChallanPrintData | null>(null);
 
+  const hasLoadedRef = useRef(false);
+  const fetchSeqRef = useRef(0);
+
   const fetchChallans = useCallback(async () => {
-    setLoading(true);
+    const seq = ++fetchSeqRef.current;
+    if (!hasLoadedRef.current) setLoading(true);
     try {
       const params = new URLSearchParams();
       if (search) params.set("search", search);
@@ -44,6 +48,7 @@ export default function ChallansPage() {
 
       const res = await fetch(`/api/challans?${params.toString()}`);
       const data = await res.json();
+      if (seq !== fetchSeqRef.current) return;
       if (data.status === "success") {
         setChallans(data.data || []);
         setTotalPages(data.pagination?.total_pages || 1);
@@ -52,7 +57,10 @@ export default function ChallansPage() {
     } catch (err) {
       console.error("Error fetching challans:", err);
     } finally {
-      setLoading(false);
+      if (seq === fetchSeqRef.current) {
+        hasLoadedRef.current = true;
+        setLoading(false);
+      }
     }
   }, [search, dateFilter, page, limit]);
 
