@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, useCallback, useRef } from "react";
+import Link from "next/link";
 import {
   Truck,
   Search,
@@ -292,15 +293,33 @@ export default function ChallansPage() {
                         {c.challan_no}
                       </td>
                       <td className="py-3 px-4 font-mono font-semibold text-slate-900 dark:text-white">
-                        {c.order_no}
+                        {c.order_id ? (
+                          <Link
+                            href={`/invoices/${c.order_id}`}
+                            className="hover:text-rose-600 dark:hover:text-rose-400 hover:underline transition-colors"
+                          >
+                            {c.order_no}
+                          </Link>
+                        ) : (
+                          c.order_no
+                        )}
                       </td>
                       <td className="py-3 px-4 whitespace-nowrap text-slate-500 dark:text-slate-400">
                         {c.challan_date ? new Date(c.challan_date).toLocaleDateString("en-GB") : "-"}
                       </td>
                       <td className="py-3 px-4">
-                        <div className="font-semibold text-slate-900 dark:text-white">
-                          {c.customer_name}
-                        </div>
+                        {c.customer_id ? (
+                          <Link
+                            href={`/customers/${c.customer_id}`}
+                            className="font-semibold text-slate-900 dark:text-white hover:text-rose-600 dark:hover:text-rose-400 hover:underline inline-block transition-colors"
+                          >
+                            {c.customer_name}
+                          </Link>
+                        ) : (
+                          <div className="font-semibold text-slate-900 dark:text-white">
+                            {c.customer_name}
+                          </div>
+                        )}
                         {c.customer_mobile && (
                           <div className="text-[10px] text-slate-400 font-mono">
                             {c.customer_mobile}
@@ -348,7 +367,19 @@ export default function ChallansPage() {
                       <span className="font-mono font-bold text-sm text-rose-800 dark:text-rose-400">
                         {c.challan_no}
                       </span>
-                      <p className="text-[11px] font-mono text-slate-500">Ref: {c.order_no}</p>
+                      <p className="text-[11px] font-mono text-slate-500">
+                        Ref:{" "}
+                        {c.order_id ? (
+                          <Link
+                            href={`/invoices/${c.order_id}`}
+                            className="hover:text-rose-600 dark:hover:text-rose-400 hover:underline font-semibold transition-colors"
+                          >
+                            {c.order_no}
+                          </Link>
+                        ) : (
+                          c.order_no
+                        )}
+                      </p>
                     </div>
                     <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-rose-100 text-rose-800 dark:bg-rose-950 dark:text-rose-300 border border-rose-200 dark:border-rose-900">
                       {c.status}
@@ -358,9 +389,18 @@ export default function ChallansPage() {
                   <div className="grid grid-cols-2 gap-2 text-xs bg-slate-50 dark:bg-slate-800/40 p-2.5 rounded-xl border border-slate-200 dark:border-slate-800">
                     <div>
                       <span className="text-[10px] text-slate-400">Customer</span>
-                      <p className="font-bold text-slate-900 dark:text-white truncate">
-                        {c.customer_name}
-                      </p>
+                      {c.customer_id ? (
+                        <Link
+                          href={`/customers/${c.customer_id}`}
+                          className="font-bold text-slate-900 dark:text-white hover:text-rose-600 dark:hover:text-rose-400 hover:underline truncate block transition-colors"
+                        >
+                          {c.customer_name}
+                        </Link>
+                      ) : (
+                        <p className="font-bold text-slate-900 dark:text-white truncate">
+                          {c.customer_name}
+                        </p>
+                      )}
                     </div>
                     <div>
                       <span className="text-[10px] text-slate-400">Quantity</span>

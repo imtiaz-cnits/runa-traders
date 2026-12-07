@@ -350,18 +350,30 @@ export default function InvoicesPage() {
                       {startIndex + idx + 1}
                     </td>
                     <td className="py-3 px-4">
-                      <div className="font-bold text-slate-800 dark:text-slate-100 font-mono text-xs">
+                      <Link
+                        href={`/invoices/${inv.id}`}
+                        className="font-bold text-slate-800 dark:text-slate-100 hover:text-rose-600 dark:hover:text-rose-400 hover:underline font-mono text-xs inline-block transition-colors"
+                      >
                         {inv.order_no}
-                      </div>
+                      </Link>
                       <div className="text-[10px] text-slate-400 flex items-center gap-1 mt-0.5">
                         <Calendar className="w-3 h-3" />
                         <span>{inv.invoice_date || "N/A"}</span>
                       </div>
                     </td>
                     <td className="py-3 px-3">
-                      <div className="font-bold text-slate-800 dark:text-slate-200">
-                        {inv.customer_name}
-                      </div>
+                      {inv.customer_id ? (
+                        <Link
+                          href={`/customers/${inv.customer_id}`}
+                          className="font-bold text-slate-800 dark:text-slate-200 hover:text-rose-600 dark:hover:text-rose-400 hover:underline inline-block transition-colors"
+                        >
+                          {inv.customer_name}
+                        </Link>
+                      ) : (
+                        <div className="font-bold text-slate-800 dark:text-slate-200">
+                          {inv.customer_name}
+                        </div>
+                      )}
                       <div className="text-[10px] text-slate-400">{inv.customer_mobile}</div>
                     </td>
                     <td className="py-3 px-3 text-center">
@@ -459,11 +471,24 @@ export default function InvoicesPage() {
           >
             <div className="flex items-start justify-between">
               <div>
-                <span className="font-mono font-bold text-xs text-slate-900 dark:text-white">
+                <Link
+                  href={`/invoices/${inv.id}`}
+                  className="font-mono font-bold text-xs text-slate-900 dark:text-white hover:text-rose-600 dark:hover:text-rose-400 hover:underline inline-block transition-colors"
+                >
                   {inv.order_no}
-                </span>
+                </Link>
                 <p className="text-[11px] font-semibold text-emerald-600">
-                  {inv.customer_name} ({inv.customer_mobile})
+                  {inv.customer_id ? (
+                    <Link
+                      href={`/customers/${inv.customer_id}`}
+                      className="hover:underline"
+                    >
+                      {inv.customer_name}
+                    </Link>
+                  ) : (
+                    inv.customer_name
+                  )}{" "}
+                  ({inv.customer_mobile})
                 </p>
               </div>
               <div className="flex items-center gap-1.5">

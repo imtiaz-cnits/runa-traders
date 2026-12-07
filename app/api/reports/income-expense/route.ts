@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
+import { reconcileCancelledOrders } from "@/lib/cancelled-order-cleanup";
 
 export const dynamic = "force-dynamic";
 
@@ -15,6 +16,8 @@ export async function GET(req: NextRequest) {
 
     const endDate = new Date(endDateStr);
     endDate.setHours(23, 59, 59, 999);
+
+    await reconcileCancelledOrders(prisma);
 
     // 1. Opening Balance
     const manualOpening = await prisma.opening_balances.findFirst({
@@ -35,6 +38,9 @@ export async function GET(req: NextRequest) {
         created_at: {
           gte: startDate,
           lte: endDate,
+        },
+        orders: {
+          challan_status: { not: "CANCELLED" },
         },
       },
       select: {

@@ -62,6 +62,7 @@ export async function GET(req: NextRequest) {
       where: {
         customer_id: order.customer_id,
         id: { not: order.id },
+        challan_status: { not: "CANCELLED" },
       },
       _sum: {
         due_amount: true,

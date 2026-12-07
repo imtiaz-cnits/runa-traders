@@ -230,6 +230,19 @@ export default function SupplierProfilePage({
   const numDisc = parseFloat(discountAmount || "0");
   const modalRemainingPayable = Math.max(0, currentPayable - (numPaid + numDisc));
 
+  // Table footer totals
+  const purchasesTotalAmount = supplier.purchases.reduce((sum, p) => sum + (p.grand_subtotal || 0), 0);
+  const purchasesTotalPaid = supplier.purchases.reduce((sum, p) => sum + (p.paid_amount || 0), 0);
+  const purchasesTotalDue = supplier.purchases.reduce((sum, p) => sum + (p.due_amount || 0), 0);
+
+  const paymentsTotalPrevPayable = supplier.supplier_due_collections.reduce((sum, p) => sum + (p.purchase_payable_amount || 0), 0);
+  const paymentsTotalPaid = supplier.supplier_due_collections.reduce((sum, p) => sum + (p.paid_amount || 0), 0);
+  const paymentsTotalDiscount = supplier.supplier_due_collections.reduce((sum, p) => sum + (p.discount_amount || 0), 0);
+  const paymentsTotalRemainingDue = supplier.supplier_due_collections.reduce((sum, p) => sum + (p.due_amount || 0), 0);
+
+  const returnsTotalQty = supplier.purchase_returns.reduce((sum, r) => sum + (r.quantity || 0), 0);
+  const returnsTotalAmount = supplier.purchase_returns.reduce((sum, r) => sum + (r.amount || 0), 0);
+
   return (
     <div className="space-y-4">
       {/* 1. Header & Breadcrumb */}
@@ -487,6 +500,25 @@ export default function SupplierProfilePage({
                   ))
                 )}
               </tbody>
+              {supplier.purchases.length > 0 && (
+                <tfoot>
+                  <tr className="bg-slate-100/90 dark:bg-slate-800/80 border-t-2 border-slate-300 dark:border-slate-700 font-black text-slate-900 dark:text-white">
+                    <td colSpan={4} className="p-3 text-right uppercase tracking-wider text-[11px]">
+                      Total ({supplier.purchases.length} {supplier.purchases.length === 1 ? "Purchase" : "Purchases"}):
+                    </td>
+                    <td className="p-3 text-right font-black text-slate-900 dark:text-white whitespace-nowrap">
+                      {formatBdCurrency(purchasesTotalAmount)}
+                    </td>
+                    <td className="p-3 text-right font-black text-emerald-700 dark:text-emerald-400 whitespace-nowrap">
+                      {formatBdCurrency(purchasesTotalPaid)}
+                    </td>
+                    <td className="p-3 text-right font-black text-rose-700 dark:text-rose-400 whitespace-nowrap">
+                      {formatBdCurrency(purchasesTotalDue)}
+                    </td>
+                    <td className="p-3"></td>
+                  </tr>
+                </tfoot>
+              )}
             </table>
           </div>
         )}
@@ -560,6 +592,28 @@ export default function SupplierProfilePage({
                   ))
                 )}
               </tbody>
+              {supplier.supplier_due_collections.length > 0 && (
+                <tfoot>
+                  <tr className="bg-slate-100/90 dark:bg-slate-800/80 border-t-2 border-slate-300 dark:border-slate-700 font-black text-slate-900 dark:text-white">
+                    <td colSpan={2} className="p-3 text-right uppercase tracking-wider text-[11px]">
+                      Total ({supplier.supplier_due_collections.length}):
+                    </td>
+                    <td className="p-3 text-right font-bold text-slate-700 dark:text-slate-300 whitespace-nowrap">
+                      {formatBdCurrency(paymentsTotalPrevPayable)}
+                    </td>
+                    <td className="p-3 text-right font-black text-emerald-700 dark:text-emerald-400 whitespace-nowrap">
+                      {formatBdCurrency(paymentsTotalPaid)}
+                    </td>
+                    <td className="p-3 text-right font-bold text-amber-700 dark:text-amber-400 whitespace-nowrap">
+                      {formatBdCurrency(paymentsTotalDiscount)}
+                    </td>
+                    <td className="p-3 text-right font-black text-rose-700 dark:text-rose-400 whitespace-nowrap">
+                      {formatBdCurrency(paymentsTotalRemainingDue)}
+                    </td>
+                    <td colSpan={3} className="p-3"></td>
+                  </tr>
+                </tfoot>
+              )}
             </table>
           </div>
         )}
@@ -610,6 +664,21 @@ export default function SupplierProfilePage({
                   ))
                 )}
               </tbody>
+              {supplier.purchase_returns.length > 0 && (
+                <tfoot>
+                  <tr className="bg-slate-100/90 dark:bg-slate-800/80 border-t-2 border-slate-300 dark:border-slate-700 font-black text-slate-900 dark:text-white">
+                    <td colSpan={4} className="p-3 text-right uppercase tracking-wider text-[11px]">
+                      Total ({supplier.purchase_returns.length}):
+                    </td>
+                    <td className="p-3 text-center font-black text-slate-800 dark:text-white whitespace-nowrap">
+                      {returnsTotalQty} pcs
+                    </td>
+                    <td className="p-3 text-right font-black text-rose-700 dark:text-rose-400 whitespace-nowrap">
+                      {formatBdCurrency(returnsTotalAmount)}
+                    </td>
+                  </tr>
+                </tfoot>
+              )}
             </table>
           </div>
         )}

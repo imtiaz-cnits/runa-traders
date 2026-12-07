@@ -296,9 +296,18 @@ export default function CancelledTilesPage() {
                     </td>
 
                     <td className="py-3 px-4">
-                      <div className="font-bold text-slate-800 dark:text-slate-100 font-mono text-xs">
-                        {r.order_no}
-                      </div>
+                      {r.order_id ? (
+                        <Link
+                          href={`/invoices/${r.order_id}`}
+                          className="font-bold text-slate-800 dark:text-slate-100 hover:text-rose-600 dark:hover:text-rose-400 hover:underline font-mono text-xs inline-block transition-colors"
+                        >
+                          {r.order_no}
+                        </Link>
+                      ) : (
+                        <div className="font-bold text-slate-800 dark:text-slate-100 font-mono text-xs">
+                          {r.order_no}
+                        </div>
+                      )}
                       <div className="text-[10px] text-slate-400 flex items-center gap-1 mt-0.5">
                         <Calendar className="w-3 h-3" />
                         <span>{formatDate(r.cancelled_at || r.created_at)}</span>
@@ -306,9 +315,18 @@ export default function CancelledTilesPage() {
                     </td>
 
                     <td className="py-3 px-3">
-                      <div className="font-bold text-slate-800 dark:text-slate-200">
-                        {r.customer_name}
-                      </div>
+                      {r.customer_id ? (
+                        <Link
+                          href={`/customers/${r.customer_id}`}
+                          className="font-bold text-slate-800 dark:text-slate-200 hover:text-rose-600 dark:hover:text-rose-400 hover:underline inline-block transition-colors"
+                        >
+                          {r.customer_name}
+                        </Link>
+                      ) : (
+                        <div className="font-bold text-slate-800 dark:text-slate-200">
+                          {r.customer_name}
+                        </div>
+                      )}
                       <div className="text-[10px] text-slate-400">{r.customer_mobile || "N/A"}</div>
                     </td>
 
@@ -399,11 +417,30 @@ export default function CancelledTilesPage() {
           >
             <div className="flex items-start justify-between">
               <div>
-                <span className="font-mono font-bold text-xs text-slate-900 dark:text-white">
-                  {r.order_no}
-                </span>
+                {r.order_id ? (
+                  <Link
+                    href={`/invoices/${r.order_id}`}
+                    className="font-mono font-bold text-xs text-slate-900 dark:text-white hover:text-rose-600 dark:hover:text-rose-400 hover:underline inline-block transition-colors"
+                  >
+                    {r.order_no}
+                  </Link>
+                ) : (
+                  <span className="font-mono font-bold text-xs text-slate-900 dark:text-white">
+                    {r.order_no}
+                  </span>
+                )}
                 <p className="text-[11px] font-semibold text-emerald-600">
-                  {r.customer_name} ({r.customer_mobile || "Walk-in"})
+                  {r.customer_id ? (
+                    <Link
+                      href={`/customers/${r.customer_id}`}
+                      className="hover:underline"
+                    >
+                      {r.customer_name}
+                    </Link>
+                  ) : (
+                    r.customer_name
+                  )}{" "}
+                  ({r.customer_mobile || "Walk-in"})
                 </p>
               </div>
               <span className="px-2 py-0.5 rounded text-[10px] font-black uppercase bg-rose-100 text-rose-700 dark:bg-rose-950 dark:text-rose-300">
@@ -517,9 +554,18 @@ export default function CancelledTilesPage() {
                   <span className="text-[10px] text-slate-400 block uppercase font-bold">
                     Invoice Reference
                   </span>
-                  <span className="font-bold text-slate-800 dark:text-slate-100 font-mono block mt-0.5">
-                    {viewRecord.order_no}
-                  </span>
+                  {viewRecord.order_id ? (
+                    <Link
+                      href={`/invoices/${viewRecord.order_id}`}
+                      className="font-bold text-slate-800 dark:text-slate-100 hover:text-rose-600 dark:hover:text-rose-400 hover:underline font-mono block mt-0.5 transition-colors"
+                    >
+                      {viewRecord.order_no}
+                    </Link>
+                  ) : (
+                    <span className="font-bold text-slate-800 dark:text-slate-100 font-mono block mt-0.5">
+                      {viewRecord.order_no}
+                    </span>
+                  )}
                   <span className="text-[10px] text-slate-400 block mt-0.5">
                     {formatDate(viewRecord.cancelled_at)}
                   </span>
@@ -529,9 +575,18 @@ export default function CancelledTilesPage() {
                   <span className="text-[10px] text-slate-400 block uppercase font-bold">
                     Customer Info
                   </span>
-                  <span className="font-bold text-slate-800 dark:text-slate-100 truncate block mt-0.5">
-                    {viewRecord.customer_name}
-                  </span>
+                  {viewRecord.customer_id ? (
+                    <Link
+                      href={`/customers/${viewRecord.customer_id}`}
+                      className="font-bold text-slate-800 dark:text-slate-100 hover:text-rose-600 dark:hover:text-rose-400 hover:underline truncate block mt-0.5 transition-colors"
+                    >
+                      {viewRecord.customer_name}
+                    </Link>
+                  ) : (
+                    <span className="font-bold text-slate-800 dark:text-slate-100 truncate block mt-0.5">
+                      {viewRecord.customer_name}
+                    </span>
+                  )}
                   <span className="text-[10px] text-slate-400 font-mono block mt-0.5">
                     {viewRecord.customer_mobile || "Walk-in"}
                   </span>

@@ -124,6 +124,7 @@ export async function POST(req: NextRequest) {
           where: {
             customer_id: custId,
             due_amount: { gt: 0 },
+            challan_status: { not: "CANCELLED" },
             ...(order_id ? { id: { not: BigInt(order_id) } } : {}),
           },
           orderBy: { id: "asc" },

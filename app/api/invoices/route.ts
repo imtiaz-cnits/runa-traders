@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
+import { reconcileCancelledOrders } from "@/lib/cancelled-order-cleanup";
 
 export const dynamic = "force-dynamic";
 
@@ -13,7 +14,11 @@ export async function GET(req: NextRequest) {
     const limitParam = searchParams.get("limit");
     const limit = limitParam && limitParam !== "all" && !isNaN(Number(limitParam)) ? Number(limitParam) : undefined;
 
-    const where: any = {};
+    await reconcileCancelledOrders(prisma);
+
+    const where: any = {
+      challan_status: { not: "CANCELLED" },
+    };
     if (customerId) where.customer_id = BigInt(customerId);
 
     const orders = await prisma.orders.findMany({

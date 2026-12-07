@@ -227,6 +227,19 @@ export default function CustomerProfilePage({
   const numDisc = parseFloat(discountAmount || "0");
   const modalRemainingDue = Math.max(0, currentDue - (numPay + numDisc));
 
+  // Table footer totals
+  const ordersTotalAmount = customer.orders.reduce((sum, o) => sum + (o.sub_total || 0), 0);
+  const ordersTotalPaid = customer.orders.reduce((sum, o) => sum + (o.paid_amount || 0), 0);
+  const ordersTotalDue = customer.orders.reduce((sum, o) => sum + (o.due_amount || 0), 0);
+
+  const paymentsTotalPrevDue = customer.customer_payment_details.reduce((sum, p) => sum + (p.previous_due_amount || 0), 0);
+  const paymentsTotalPaid = customer.customer_payment_details.reduce((sum, p) => sum + (p.paid_amount || 0), 0);
+  const paymentsTotalDiscount = customer.customer_payment_details.reduce((sum, p) => sum + (p.discount_amount || 0), 0);
+  const paymentsTotalRemainingDue = customer.customer_payment_details.reduce((sum, p) => sum + (p.due_amount || 0), 0);
+
+  const returnsTotalQty = customer.product_returns.reduce((sum, r) => sum + (r.quantity || 0), 0);
+  const returnsTotalAmount = customer.product_returns.reduce((sum, r) => sum + (r.amount || 0), 0);
+
   return (
     <div className="space-y-4">
       {/* 1. Top Section / Breadcrumb & Header */}
@@ -492,6 +505,25 @@ export default function CustomerProfilePage({
                   ))
                 )}
               </tbody>
+              {customer.orders.length > 0 && (
+                <tfoot>
+                  <tr className="bg-slate-100/90 dark:bg-slate-800/80 border-t-2 border-slate-300 dark:border-slate-700 font-black text-slate-900 dark:text-white">
+                    <td colSpan={3} className="p-3 text-right uppercase tracking-wider text-[11px]">
+                      Total ({customer.orders.length} {customer.orders.length === 1 ? "Invoice" : "Invoices"}):
+                    </td>
+                    <td className="p-3 text-right font-black text-slate-900 dark:text-white whitespace-nowrap">
+                      {formatBdCurrency(ordersTotalAmount)}
+                    </td>
+                    <td className="p-3 text-right font-black text-emerald-700 dark:text-emerald-400 whitespace-nowrap">
+                      {formatBdCurrency(ordersTotalPaid)}
+                    </td>
+                    <td className="p-3 text-right font-black text-rose-700 dark:text-rose-400 whitespace-nowrap">
+                      {formatBdCurrency(ordersTotalDue)}
+                    </td>
+                    <td colSpan={2} className="p-3"></td>
+                  </tr>
+                </tfoot>
+              )}
             </table>
           </div>
         )}
@@ -565,6 +597,28 @@ export default function CustomerProfilePage({
                   ))
                 )}
               </tbody>
+              {customer.customer_payment_details.length > 0 && (
+                <tfoot>
+                  <tr className="bg-slate-100/90 dark:bg-slate-800/80 border-t-2 border-slate-300 dark:border-slate-700 font-black text-slate-900 dark:text-white">
+                    <td colSpan={2} className="p-3 text-right uppercase tracking-wider text-[11px]">
+                      Total ({customer.customer_payment_details.length}):
+                    </td>
+                    <td className="p-3 text-right font-bold text-slate-700 dark:text-slate-300 whitespace-nowrap">
+                      {formatBdCurrency(paymentsTotalPrevDue)}
+                    </td>
+                    <td className="p-3 text-right font-black text-emerald-700 dark:text-emerald-400 whitespace-nowrap">
+                      {formatBdCurrency(paymentsTotalPaid)}
+                    </td>
+                    <td className="p-3 text-right font-bold text-amber-700 dark:text-amber-400 whitespace-nowrap">
+                      {formatBdCurrency(paymentsTotalDiscount)}
+                    </td>
+                    <td className="p-3 text-right font-black text-rose-700 dark:text-rose-400 whitespace-nowrap">
+                      {formatBdCurrency(paymentsTotalRemainingDue)}
+                    </td>
+                    <td colSpan={3} className="p-3"></td>
+                  </tr>
+                </tfoot>
+              )}
             </table>
           </div>
         )}
@@ -611,6 +665,21 @@ export default function CustomerProfilePage({
                   ))
                 )}
               </tbody>
+              {customer.product_returns.length > 0 && (
+                <tfoot>
+                  <tr className="bg-slate-100/90 dark:bg-slate-800/80 border-t-2 border-slate-300 dark:border-slate-700 font-black text-slate-900 dark:text-white">
+                    <td colSpan={3} className="p-3 text-right uppercase tracking-wider text-[11px]">
+                      Total ({customer.product_returns.length}):
+                    </td>
+                    <td className="p-3 text-center font-black text-slate-800 dark:text-white whitespace-nowrap">
+                      {returnsTotalQty} pcs
+                    </td>
+                    <td className="p-3 text-right font-black text-rose-700 dark:text-rose-400 whitespace-nowrap">
+                      {formatBdCurrency(returnsTotalAmount)}
+                    </td>
+                  </tr>
+                </tfoot>
+              )}
             </table>
           </div>
         )}

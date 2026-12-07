@@ -60,6 +60,7 @@ export async function GET(req: NextRequest) {
       prisma.orders.findMany({
         where: {
           due_amount: { gt: 0 },
+          challan_status: { not: "CANCELLED" },
         },
         take: 10,
         orderBy: { id: "desc" },
@@ -72,6 +73,9 @@ export async function GET(req: NextRequest) {
 
       // Latest completed or paid orders
       prisma.orders.findMany({
+        where: {
+          challan_status: { not: "CANCELLED" },
+        },
         take: 5,
         orderBy: { id: "desc" },
         include: {

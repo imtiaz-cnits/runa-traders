@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
 import { getAuthUser } from "@/lib/auth";
+import { reconcileCancelledOrders } from "@/lib/cancelled-order-cleanup";
 
 export const dynamic = "force-dynamic";
 
@@ -46,6 +47,8 @@ export async function GET(req: NextRequest) {
     const rangeStartUtcDate = new Date(`${startDateStr}T00:00:00.000Z`);
     const rangeEndUtcDate = new Date(`${endDateStr}T23:59:59.999Z`);
 
+    await reconcileCancelledOrders(prisma);
+
     const [
       totalProducts,
       totalCustomers,
@@ -63,8 +66,9 @@ export async function GET(req: NextRequest) {
       prisma.products.count(),
       prisma.customers.count(),
       prisma.suppliers.count(),
-      prisma.orders.count(),
+      prisma.orders.count({ where: { challan_status: { not: "CANCELLED" } } }),
       prisma.orders.findMany({
+        where: { challan_status: { not: "CANCELLED" } },
         take: 100,
         orderBy: { id: "desc" },
         include: {
@@ -73,6 +77,7 @@ export async function GET(req: NextRequest) {
       }),
       prisma.orders.findMany({
         where: {
+          challan_status: { not: "CANCELLED" },
           OR: [
             { created_at: { gte: rangeStart, lte: rangeEnd } },
             {

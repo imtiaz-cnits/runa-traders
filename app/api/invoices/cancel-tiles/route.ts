@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
 import { getAuthUser } from "@/lib/auth";
 import { logUserActivity } from "@/lib/logger";
+import { cleanupCancelledOrderFinancials } from "@/lib/cancelled-order-cleanup";
 
 export const dynamic = "force-dynamic";
 
@@ -378,6 +379,14 @@ export async function POST(req: NextRequest) {
         },
       });
 
+      // If the entire invoice was cancelled (0 items remaining), clear/refund all paid amounts,
+      // remove order_payment_details, adjust any due-collection portion, and zero previous_due_amount
+      let refundedAmount = 0;
+      if (remainingDetails.length === 0) {
+        const cleanupRes = await cleanupCancelledOrderFinancials(tx, orderIdBig);
+        refundedAmount = cleanupRes.refundedAmount;
+      }
+
       // Reduce customer's previous_due_amount debt by the due reduction amount
       if (order.customer_id && dueReduction > 0) {
         const customer = await tx.customers.findUnique({
@@ -401,6 +410,7 @@ export async function POST(req: NextRequest) {
 
       return {
         cancelledAmount: totalCancelledAmount,
+        refundedAmount,
         newSubTotal,
         newDue,
         dueReduction,
