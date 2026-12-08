@@ -77,17 +77,34 @@ function formatItemBoxPcs(item: CancelledItemDetail): string {
   return formatBoxAndPcs(item.quantity, item.pcs_per_box || 1, item.tile_size);
 }
 
-function formatRecordCancelledSummary(r: CancelledRecord): string {
+function getRecordCancelledSummaryLines(r: CancelledRecord, itemsPerLine = 3): string[] {
   if (!r.items || r.items.length === 0) {
-    return formatBoxAndPcs(r.total_items, 1);
+    return [formatBoxAndPcs(r.total_items, 1)];
   }
 
   if (r.items.length === 1) {
-    return formatItemBoxPcs(r.items[0]);
+    return [formatItemBoxPcs(r.items[0])];
   }
 
   const parts = r.items.map((it) => formatItemBoxPcs(it));
-  return `${r.items.length} Products (${parts.join(", ")})`;
+  if (parts.length <= itemsPerLine) {
+    return [`${r.items.length} Products (${parts.join(", ")})`];
+  }
+
+  const lines: string[] = [];
+  for (let i = 0; i < parts.length; i += itemsPerLine) {
+    const chunk = parts.slice(i, i + itemsPerLine).join(", ");
+    const isFirst = i === 0;
+    const isLast = i + itemsPerLine >= parts.length;
+    const prefix = isFirst ? `${r.items.length} Products (` : "";
+    const suffix = isLast ? ")" : ",";
+    lines.push(`${prefix}${chunk}${suffix}`);
+  }
+  return lines;
+}
+
+function formatRecordCancelledSummary(r: CancelledRecord): string {
+  return getRecordCancelledSummaryLines(r, 3).join(" ");
 }
 
 export default function CancelledTilesPage() {
@@ -331,9 +348,25 @@ export default function CancelledTilesPage() {
                     </td>
 
                     <td className="py-3 px-3 text-center">
-                      <span className="px-2.5 py-0.5 rounded-full bg-rose-50 text-rose-700 dark:bg-rose-950/40 dark:text-rose-300 font-bold text-[11px] whitespace-nowrap border border-rose-200 dark:border-rose-900/40">
-                        {formatRecordCancelledSummary(r)}
-                      </span>
+                      {(() => {
+                        const lines = getRecordCancelledSummaryLines(r, 3);
+                        const isMultiLine = lines.length > 1;
+                        return (
+                          <span
+                            className={`inline-block px-2.5 bg-rose-50 text-rose-700 dark:bg-rose-950/40 dark:text-rose-300 font-bold text-[11px] border border-rose-200 dark:border-rose-900/40 ${
+                              isMultiLine
+                                ? "py-1 rounded-xl leading-relaxed"
+                                : "py-0.5 rounded-full whitespace-nowrap"
+                            }`}
+                          >
+                            {lines.map((line, i) => (
+                              <span key={i} className="block whitespace-nowrap">
+                                {line}
+                              </span>
+                            ))}
+                          </span>
+                        );
+                      })()}
                     </td>
 
                     <td className="py-3 px-3 text-right font-black text-rose-600 dark:text-rose-400">
